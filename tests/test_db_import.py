@@ -87,5 +87,25 @@ class DbTests(unittest.TestCase):
             db.record_absence(self.conn, sid, "2026-12-03", "نوع غير موجود")
 
 
+class ViewTests(unittest.TestCase):
+    def test_daily_summary_counts_absent_per_class(self):
+        conn = db.connect(":memory:")
+        a = db.add_student(conn, "تلميذ أ", "1 متوسط1", gender="ذكر")
+        db.add_student(conn, "تلميذ ب", "1 متوسط1", gender="أنثى")
+        db.add_student(conn, "تلميذ ج", "3 متوسط1", gender="ذكر")
+        db.record_absence(conn, a, "2026-12-07", "غياب غير مبرر")
+        rows = {r["class_name"]: r for r in db.daily_class_summary(conn, "2026-12-07")}
+        self.assertEqual((rows["1 متوسط1"]["total"], rows["1 متوسط1"]["absent"]), (2, 1))
+        self.assertEqual((rows["3 متوسط1"]["total"], rows["3 متوسط1"]["absent"]), (1, 0))
+
+    def test_list_classes_shows_teacher(self):
+        conn = db.connect(":memory:")
+        db.add_student(conn, "تلميذ أ", "1 متوسط1")
+        db.assign_teacher(conn, "1 متوسط1", "خليفي أيمن")
+        row = db.list_classes(conn)[0]
+        self.assertEqual(row["teacher"], "خليفي أيمن")
+        self.assertEqual(row["total"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()

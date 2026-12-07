@@ -170,3 +170,31 @@ def absences_between(conn, start: str, end: str) -> list[sqlite3.Row]:
         "WHERE a.day BETWEEN ? AND ? ORDER BY a.day",
         (start, end),
     ).fetchall()
+
+
+# ---------- عرض الواجهة ----------
+
+def list_classes(conn) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT c.id, c.name, t.full_name AS teacher, "
+        "(SELECT COUNT(*) FROM students s WHERE s.class_id = c.id) AS total "
+        "FROM classes c LEFT JOIN teachers t ON t.id = c.teacher_id ORDER BY c.name"
+    ).fetchall()
+
+
+def list_teachers(conn) -> list[str]:
+    return [r["full_name"] for r in conn.execute("SELECT full_name FROM teachers ORDER BY full_name")]
+
+
+def daily_class_summary(conn, day: str) -> list[dict]:
+    """لكل قسم: عدد التلاميذ وعدد الغائبين في يوم معين (الغائب = له سجل غياب في ذلك اليوم)."""
+    rows = conn.execute(
+        "SELECT c.name AS class_name, "
+        "(SELECT COUNT(*) FROM students s WHERE s.class_id = c.id) AS total, "
+        "(SELECT COUNT(DISTINCT a.student_id) FROM absences a "
+        " JOIN students s ON s.id = a.student_id "
+        " WHERE s.class_id = c.id AND a.day = ?) AS absent "
+        "FROM classes c ORDER BY c.name",
+        (day,),
+    ).fetchall()
+    return [dict(r) for r in rows]
