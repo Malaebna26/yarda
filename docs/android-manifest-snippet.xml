@@ -13,3 +13,13 @@
     <action android:name="android.speech.RecognitionService" />
   </intent>
 </queries>
+
+<!--
+  إعدادات الأمان داخل وسم <application> في AndroidManifest.xml:
+  - allowBackup="false": يمنع النسخ الاحتياطي التلقائي لبيانات التلاميذ إلى السحابة.
+  - usesCleartextTraffic="false": يمنع أي اتصال غير مشفر (HTTP) على الهاتف.
+  <application
+      android:allowBackup="false"
+      android:usesCleartextTraffic="false"
+      ... >
+-->

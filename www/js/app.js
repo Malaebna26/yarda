@@ -25,6 +25,7 @@
   async function syncPending(manual) {
     const cfg = settings.sync || {};
     if (!cfg.url || !cfg.key) { if (manual) toast('أدخل عنوان الخادم والمفتاح أولا'); return; }
+    if (!Security.isSafeSyncUrl(cfg.url)) { if (manual) toast('الرابط يجب أن يبدأ بـ https://'); return; }
     const base = cfg.url.replace(/\/+$/, '');
     const synced = new Set(load(K_SYNCED, []));
     let ok = 0, fail = 0;
@@ -339,7 +340,10 @@
     $('syncUrl').value = (settings.sync || {}).url || '';
     $('syncKey').value = (settings.sync || {}).key || '';
     $('btnSaveSync').onclick = () => {
-      settings.sync = { url: $('syncUrl').value.trim(), key: $('syncKey').value.trim() };
+      const url = $('syncUrl').value.trim(), key = $('syncKey').value.trim();
+      if (url && !Security.isSafeSyncUrl(url)) return toast('الرابط يجب أن يبدأ بـ https:// (أو localhost للتجربة)', 4000);
+      if (key && !Security.isPlausibleKey(key)) return toast('المفتاح قصير جدا أو يحتوي محارف غير مسموحة', 4000);
+      settings.sync = { url, key };
       saveSettings(); toast('تم حفظ إعدادات المزامنة ✔');
     };
     $('btnSyncNow').onclick = () => syncPending(true);

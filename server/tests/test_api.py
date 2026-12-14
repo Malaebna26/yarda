@@ -2,16 +2,16 @@ import os
 import tempfile
 import unittest
 
-os.environ["SYNC_API_KEY"] = "test-key-123"
+os.environ["SYNC_API_KEY"] = "test-key-" + "x" * 24
 _tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
 os.environ["SYNC_DB"] = _tmp.name
 
 from server.app import app, init_db  # noqa: E402
 
-KEY = {"X-Api-Key": "test-key-123"}
+KEY = {"X-Api-Key": os.environ["SYNC_API_KEY"]}
 
 
-def sample(race_id="r1", **over):
+def sample(race_id="race-001", **over):
     base = {
         "id": race_id, "className": "1 متوسط1", "distance": 50, "date": "2026-12-14T10:00:00Z",
         "results": [
@@ -23,8 +23,10 @@ def sample(race_id="r1", **over):
     return base
 
 
-class ApiTests(unittest.TestCase):
+class _Base(unittest.TestCase):
     def setUp(self):
+        import server.app as srv
+        srv._hits.clear()
         init_db(os.environ["SYNC_DB"])
         app.config.update(TESTING=True)
         self.c = app.test_client()
@@ -32,6 +34,7 @@ class ApiTests(unittest.TestCase):
         conn = sqlite3.connect(os.environ["SYNC_DB"])
         conn.execute("DELETE FROM races"); conn.commit(); conn.close()
 
+class ApiTests(_Base):
     def test_health_is_public(self):
         self.assertEqual(self.c.get("/api/health").status_code, 200)
 
@@ -47,12 +50,12 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(r2.get_json()["status"], "duplicate")
 
     def test_list_and_filter(self):
-        self.c.post("/api/races", json=sample("a"), headers=KEY)
-        self.c.post("/api/races", json=sample("b", className="3 متوسط2"), headers=KEY)
+        self.c.post("/api/races", json=sample("race-a1"), headers=KEY)
+        self.c.post("/api/races", json=sample("race-b2", className="3 متوسط2"), headers=KEY)
         all_ = self.c.get("/api/races", headers=KEY).get_json()["races"]
         self.assertEqual(len(all_), 2)
         only = self.c.get("/api/races?class=3%20متوسط2", headers=KEY).get_json()["races"]
-        self.assertEqual([r["id"] for r in only], ["b"])
+        self.assertEqual([r["id"] for r in only], ["race-b2"])
 
     def test_rejects_bad_input(self):
         bad_cases = [
@@ -78,6 +81,45 @@ class ApiTests(unittest.TestCase):
     def test_rejects_non_json(self):
         r = self.c.post("/api/races", data="x", headers=KEY, content_type="text/plain")
         self.assertEqual(r.status_code, 415)
+
+
+class SecurityTests(_Base):
+    def test_security_headers(self):
+        r = self.c.get("/api/health")
+        self.assertEqual(r.headers.get("X-Content-Type-Options"), "nosniff")
+        self.assertEqual(r.headers.get("X-Frame-Options"), "DENY")
+        self.assertEqual(r.headers.get("Cache-Control"), "no-store")
+
+    def test_invalid_id_format_rejected(self):
+        for bad in ["../../etc", "a b c d", "<script>", "x"]:
+            r = self.c.post("/api/races", json=sample(bad), headers=KEY)
+            self.assertEqual(r.status_code, 400, bad)
+
+    def test_oversized_body_returns_json_413(self):
+        big = {"id": "r9", "className": "x" * 300000, "distance": 50, "date": "2026-12-14T10:00:00Z", "results": []}
+        r = self.c.post("/api/races", json=big, headers=KEY)
+        self.assertEqual(r.status_code, 413)
+        self.assertIn("error", r.get_json())
+
+    def test_unknown_route_is_json_404(self):
+        r = self.c.get("/api/nope", headers=KEY)
+        self.assertEqual(r.status_code, 404)
+        self.assertIn("error", r.get_json())
+
+    def test_rate_limit(self):
+        import server.app as srv
+        srv._hits.clear()
+        codes = [self.c.get("/api/health").status_code for _ in range(srv.RATE_LIMIT_PER_MIN + 5)]
+        self.assertIn(429, codes)
+        srv._hits.clear()
+
+    def test_refuses_weak_key_at_startup(self):
+        import subprocess, sys
+        env = dict(os.environ, SYNC_API_KEY="short")
+        r = subprocess.run([sys.executable, "-c", "import server.app"], env=env,
+                           capture_output=True, text=True, cwd=os.getcwd())
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("SYNC_API_KEY", r.stderr)
 
 
 if __name__ == "__main__":

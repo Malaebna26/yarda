@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#0a1f4d" />
   <meta name="description" content="ChronoSprint - مؤقت السباق للتربية البدنية: استيراد القوائم من Excel، انطلاق صوتي، وكشف الوصول بالكاميرا." />
   <title>ChronoSprint</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'" />
   <link rel="stylesheet" href="css/app.css" />
 </head>
 <body>
@@ -145,7 +146,7 @@
 
   <div id="printArea" class="print-only"></div>
   <script src="vendor/xlsx.full.min.js"></script>
-  <script>if (!window.XLSX) document.write('<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"><\/script>');</script>
+  <script src="js/security.js"></script>
   <script src="js/parser.js"></script>
   <script src="js/camera.js"></script>
   <script src="js/voice.js"></script>

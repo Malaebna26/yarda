@@ -1,23 +1,39 @@
 """ChronoSprint sync server: يستقبل نتائج السباقات من الأساتذة ويحفظها في SQLite.
 
 التشغيل:
-    export SYNC_API_KEY="مفتاح-طويل-عشوائي"
-    export SYNC_DB="/var/lib/chronosprint/data.db"   # اختياري
+    export SYNC_API_KEY="مفتاح-طويل-لا-يقل-عن-24-حرفا"
+    export SYNC_DB="/var/lib/chronosprint/data.db"          # اختياري
+    export SYNC_CORS_ORIGINS="https://localhost"           # اختياري
     flask --app server.app run --port 8000
 """
 import hmac
 import json
 import os
+import re
 import sqlite3
+import threading
+import time
+from collections import defaultdict, deque
 from datetime import datetime, timezone
 
-from flask import Flask, jsonify, request, g
+from flask import Flask, g, jsonify, request
 
 MAX_BODY = 256 * 1024
 MAX_RESULTS = 200
+MIN_KEY_LEN = 24
+RATE_LIMIT_PER_MIN = 60          # لكل عنوان IP
+ID_RE = re.compile(r"^[A-Za-z0-9_-]{4,64}$")
+
+_expected_key = os.environ.get("SYNC_API_KEY", "")
+if len(_expected_key) < MIN_KEY_LEN:
+    raise RuntimeError(f"SYNC_API_KEY مطلوب ويجب أن يكون {MIN_KEY_LEN} حرفا على الأقل")
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = MAX_BODY
+app.config["JSON_SORT_KEYS"] = False
+
+_hits = defaultdict(deque)
+_hits_lock = threading.Lock()
 
 
 def _db_path():
@@ -57,22 +73,49 @@ def init_db(path=None):
     conn.close()
 
 
-def _api_key_ok():
-    expected = os.environ.get("SYNC_API_KEY", "")
-    given = request.headers.get("X-Api-Key", "")
-    return bool(expected) and hmac.compare_digest(given.encode(), expected.encode())
-
-
 def _allowed_origins():
-    raw = os.environ.get(
-        "SYNC_CORS_ORIGINS",
-        "https://localhost,http://localhost,capacitor://localhost",
-    )
+    raw = os.environ.get("SYNC_CORS_ORIGINS", "https://localhost,capacitor://localhost")
     return {o.strip() for o in raw.split(",") if o.strip()}
 
 
+def _rate_limited(ip):
+    """نافذة منزلقة: RATE_LIMIT_PER_MIN طلبا في الدقيقة لكل عنوان."""
+    now = time.monotonic()
+    with _hits_lock:
+        q = _hits[ip]
+        while q and now - q[0] > 60:
+            q.popleft()
+        if len(q) >= RATE_LIMIT_PER_MIN:
+            return True
+        q.append(now)
+        return False
+
+
+def _api_key_ok():
+    given = request.headers.get("X-Api-Key", "")
+    return hmac.compare_digest(given.encode("utf-8"), _expected_key.encode("utf-8"))
+
+
+@app.before_request
+def guard():
+    if request.method == "OPTIONS":                      # preflight من المتصفح: بلا مفتاح
+        return ("", 204)
+    if _rate_limited(request.remote_addr or "unknown"):
+        return jsonify(error="طلبات كثيرة، حاول لاحقا"), 429
+    if request.path == "/api/health":
+        return None
+    if not _api_key_ok():
+        return jsonify(error="unauthorized"), 401
+    return None
+
+
 @app.after_request
-def add_cors(resp):
+def secure_headers(resp):
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["X-Frame-Options"] = "DENY"
+    resp.headers["Referrer-Policy"] = "no-referrer"
+    resp.headers["Cache-Control"] = "no-store"
+    resp.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
     origin = request.headers.get("Origin", "")
     if origin and origin in _allowed_origins():
         resp.headers["Access-Control-Allow-Origin"] = origin
@@ -82,15 +125,24 @@ def add_cors(resp):
     return resp
 
 
-@app.before_request
-def require_key():
-    if request.method == "OPTIONS":          # طلب preflight من المتصفح: لا يحمل المفتاح
-        return ("", 204)
-    if request.path == "/api/health":
-        return None
-    if not _api_key_ok():
-        return jsonify(error="unauthorized"), 401
-    return None
+@app.errorhandler(404)
+def _nf(_e):
+    return jsonify(error="غير موجود"), 404
+
+
+@app.errorhandler(405)
+def _mna(_e):
+    return jsonify(error="الطريقة غير مسموحة"), 405
+
+
+@app.errorhandler(413)
+def _too_big(_e):
+    return jsonify(error="حجم الطلب كبير جدا"), 413
+
+
+@app.errorhandler(500)
+def _server_error(_e):
+    return jsonify(error="خطأ داخلي"), 500
 
 
 def _str(v, name, max_len, required=True):
@@ -111,6 +163,8 @@ def validate_race(data):
     if not isinstance(data, dict):
         raise ValueError("الجسم يجب أن يكون كائن JSON")
     race_id = _str(data.get("id"), "id", 64)
+    if not ID_RE.match(race_id):
+        raise ValueError("id يجب أن يحتوي حروفا وأرقاما و - و _ فقط")
     class_name = _str(data.get("className"), "className", 120)
     distance = data.get("distance")
     if not isinstance(distance, int) or isinstance(distance, bool) or not 10 <= distance <= 1000:
@@ -175,12 +229,11 @@ def list_races():
     params, where = [], ""
     if request.args.get("class"):
         where = "WHERE class_name = ?"
-        params.append(request.args["class"])
+        params.append(request.args["class"][:120])
     rows = get_db().execute(
         f"SELECT payload FROM races {where} ORDER BY race_date DESC LIMIT ?", (*params, limit)
     ).fetchall()
     return jsonify(races=[json.loads(r["payload"]) for r in rows])
 
 
-# إنشاء الجدول عند بدء التشغيل
 init_db()
