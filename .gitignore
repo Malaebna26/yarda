@@ -11,3 +11,8 @@ keystore/
 keystore.properties
 android/keystore/
 android/keystore.properties
+
+# ملفات بايثون المؤقتة
+__pycache__/
+*.pyc
+*.db
