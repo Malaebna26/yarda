@@ -27,3 +27,10 @@ python3 -m unittest server.tests.test_api -v
 - تشغيل الخادم خلف HTTPS فقط (مثلا عبر Nginx أو خدمة استضافة توفره).
 - SQLite مناسب لعشرات المؤسسات؛ للتوسع لاحقا انقل الطبقة إلى PostgreSQL.
 - البيانات المرسلة تخص قصّرا: قبل التشغيل الفعلي تأكد من الموافقة القانونية وحماية البيانات كما في `docs/RELEASE_CHECKLIST.md`.
+
+## CORS
+التطبيق يُرسل الطلبات من أصل `https://localhost` (داخل Android). الأصول المسموحة تُحدد بالمتغير:
+```bash
+export SYNC_CORS_ORIGINS="https://localhost,capacitor://localhost"
+```
+أي أصل غير مدرج يُرفض ولا يحصل على ترويسات CORS.

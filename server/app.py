@@ -63,8 +63,29 @@ def _api_key_ok():
     return bool(expected) and hmac.compare_digest(given.encode(), expected.encode())
 
 
+def _allowed_origins():
+    raw = os.environ.get(
+        "SYNC_CORS_ORIGINS",
+        "https://localhost,http://localhost,capacitor://localhost",
+    )
+    return {o.strip() for o in raw.split(",") if o.strip()}
+
+
+@app.after_request
+def add_cors(resp):
+    origin = request.headers.get("Origin", "")
+    if origin and origin in _allowed_origins():
+        resp.headers["Access-Control-Allow-Origin"] = origin
+        resp.headers["Vary"] = "Origin"
+        resp.headers["Access-Control-Allow-Headers"] = "Content-Type, X-Api-Key"
+        resp.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+    return resp
+
+
 @app.before_request
 def require_key():
+    if request.method == "OPTIONS":          # طلب preflight من المتصفح: لا يحمل المفتاح
+        return ("", 204)
     if request.path == "/api/health":
         return None
     if not _api_key_ok():

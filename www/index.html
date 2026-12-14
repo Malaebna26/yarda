@@ -42,6 +42,18 @@
       <h2>سجل السباقات</h2>
       <div id="history"></div>
     </div>
+
+    <div class="section">
+      <h2>مزامنة النتائج (اختياري)</h2>
+      <p class="muted small">أرسل النتائج إلى خادم المؤسسة. تبقى البيانات على الهاتف حتى تفعّل المزامنة.</p>
+      <label class="field">عنوان الخادم<input id="syncUrl" class="select" type="url" placeholder="https://sync.example.dz" dir="ltr" /></label>
+      <label class="field">مفتاح API<input id="syncKey" class="select" type="password" dir="ltr" /></label>
+      <div class="row">
+        <button id="btnSaveSync" class="btn small ghost-l">💾 حفظ الإعدادات</button>
+        <button id="btnSyncNow" class="btn small primary">🔄 مزامنة الآن</button>
+        <span id="syncState" class="muted small"></span>
+      </div>
+    </div>
   </section>
 
   <!-- شاشة السباق -->

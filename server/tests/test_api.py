@@ -67,6 +67,14 @@ class ApiTests(unittest.TestCase):
             r = self.c.post("/api/races", json=body, headers=KEY)
             self.assertEqual(r.status_code, 400, body)
 
+    def test_cors_only_for_allowed_origins(self):
+        ok = self.c.get("/api/health", headers={"Origin": "https://localhost"})
+        self.assertEqual(ok.headers.get("Access-Control-Allow-Origin"), "https://localhost")
+        bad = self.c.get("/api/health", headers={"Origin": "https://evil.example"})
+        self.assertIsNone(bad.headers.get("Access-Control-Allow-Origin"))
+        pre = self.c.open("/api/races", method="OPTIONS", headers={"Origin": "https://localhost"})
+        self.assertEqual(pre.status_code, 204)
+
     def test_rejects_non_json(self):
         r = self.c.post("/api/races", data="x", headers=KEY, content_type="text/plain")
         self.assertEqual(r.status_code, 415)

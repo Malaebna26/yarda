@@ -19,6 +19,32 @@
 
   const saveSession = () => put(K.session, session);
   const saveSettings = () => put(K.settings, settings);
+  const K_SYNCED = 'cs.synced.v1';
+
+  /* ---------- المزامنة مع خادم المؤسسة ---------- */
+  async function syncPending(manual) {
+    const cfg = settings.sync || {};
+    if (!cfg.url || !cfg.key) { if (manual) toast('أدخل عنوان الخادم والمفتاح أولا'); return; }
+    const base = cfg.url.replace(/\/+$/, '');
+    const synced = new Set(load(K_SYNCED, []));
+    let ok = 0, fail = 0;
+    for (const rec of races) {
+      if (synced.has(rec.id)) continue;
+      try {
+        const r = await fetch(base + '/api/races', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Api-Key': cfg.key },
+          body: JSON.stringify(rec),
+        });
+        if (r.ok) { synced.add(rec.id); ok++; } else fail++;
+      } catch (_) { fail++; break; }
+    }
+    put(K_SYNCED, [...synced]);
+    const msg = fail ? `تمت مزامنة ${ok}، وفشل ${fail} (تحقق من الاتصال والمفتاح)` : `تمت مزامنة ${ok} سباق ✔`;
+    if (manual || ok || fail) toast(msg, 3500);
+    $('syncState').textContent = fail ? '⚠ مزامنة جزئية' : 'آخر مزامنة: ' + new Date().toLocaleTimeString('fr-FR');
+    return { ok, fail };
+  }
 
   /* ---------- أدوات واجهة ---------- */
   function toast(msg, ms = 2600) {
@@ -267,6 +293,7 @@
     if (!rec.results.length) return toast('لا توجد نتائج لحفظها');
     races.unshift(rec); races = races.slice(0, 100); put(K.races, races);
     toast('تم حفظ السباق في السجل ✔');
+    syncPending(false);
   }
 
   function exportRecord(rec) {
@@ -309,6 +336,13 @@
     };
     $('btnTemplate').onclick = downloadTemplate;
     $('btnBack').onclick = leaveRace;
+    $('syncUrl').value = (settings.sync || {}).url || '';
+    $('syncKey').value = (settings.sync || {}).key || '';
+    $('btnSaveSync').onclick = () => {
+      settings.sync = { url: $('syncUrl').value.trim(), key: $('syncKey').value.trim() };
+      saveSettings(); toast('تم حفظ إعدادات المزامنة ✔');
+    };
+    $('btnSyncNow').onclick = () => syncPending(true);
 
     $('distance').onchange = e => {
       settings.distance = +e.target.value; saveSettings();
