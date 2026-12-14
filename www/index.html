@@ -110,7 +110,14 @@
             <button id="btnExport" class="btn small primary">📤 تصدير</button>
           </div>
         </div>
-        <p class="muted small">✔ = يشارك في الجولة · اضغط على سطر التلميذ لتعيين الزمن المحدد</p>
+        <div class="row">
+          <p class="muted small grow">✔ = يشارك في الجولة · اضغط على سطر التلميذ لتعيين الزمن المحدد</p>
+          <select id="filter" class="select" aria-label="تصفية">
+            <option value="all">الكل</option><option value="boys">الذكور</option>
+            <option value="girls">الإناث</option><option value="repeat">المعيدون</option>
+          </select>
+          <button id="btnPrint" class="btn small ghost-l">🖨 تقرير للطباعة</button>
+        </div>
         <div class="table-wrap">
           <table>
             <thead><tr>
@@ -124,6 +131,7 @@
     </div>
   </section>
 
+  <div id="printArea" class="print-only"></div>
   <script src="vendor/xlsx.full.min.js"></script>
   <script>if (!window.XLSX) document.write('<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"><\/script>');</script>
   <script src="js/parser.js"></script>

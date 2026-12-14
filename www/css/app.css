@@ -117,3 +117,14 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--blue);cursor:poin
 .toast.show{transform:translate(-50%,0)}
 .flash{position:fixed;inset:0;background:#f5b70066;pointer-events:none;opacity:0;transition:opacity .25s;z-index:30}
 .flash.on{opacity:1}
+
+/* الطباعة */
+.print-only{display:none}
+@media print{
+  body *{visibility:hidden}
+  #printArea,#printArea *{visibility:visible}
+  #printArea{display:block;position:absolute;inset:0;padding:18px;background:#fff;color:#000}
+  #printArea h1{font-size:20px;margin:0 0 6px}
+  #printArea table{width:100%;border-collapse:collapse}
+  #printArea th,#printArea td{border:1px solid #444;padding:6px;font-size:13px;text-align:right}
+}

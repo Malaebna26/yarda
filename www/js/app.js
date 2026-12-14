@@ -113,7 +113,7 @@
   function newSession(ci) {
     const inHeat = {};
     classes[ci].students.forEach((_, si) => inHeat[si] = true);
-    return { ci, distance: settings.distance, times: {}, inHeat, arrivals: [], selected: null };
+    return { ci, distance: settings.distance, times: {}, inHeat, arrivals: [], selected: null, filter: 'all' };
   }
   function openClass(ci) {
     if (!session || session.ci !== ci) session = newSession(ci);
@@ -134,6 +134,22 @@
     renderHome();
   }
 
+  function matchesFilter(s, f) {
+    if (f === 'boys') return s.gender === 'ذكر';
+    if (f === 'girls') return s.gender === 'أنثى';
+    if (f === 'repeat') return !!s.repeat;
+    return true;
+  }
+
+  function printHtml(rec) {
+    const rows = rec.results.map(r => `<tr><td>${r.rank}</td><td>${r.num}</td><td>${esc(r.name)}</td>
+      <td>${esc(r.gender)}</td><td>${esc(r.birth)}</td><td>${r.time.toFixed(2)}</td></tr>`).join('');
+    return `<h1>نتائج سباق ${rec.distance} م — ${esc(rec.className)}</h1>
+      <p>التاريخ: ${new Date(rec.date).toLocaleDateString('fr-FR')}</p>
+      <table><thead><tr><th>الترتيب</th><th>الرقم</th><th>اللقب و الاسم</th><th>الجنس</th><th>الميلاد</th><th>الزمن (ث)</th></tr></thead>
+      <tbody>${rows}</tbody></table>`;
+  }
+
   function ranks() {
     const arr = Object.entries(session.times).map(([si, t]) => ({ si: +si, t })).sort((a, b) => a.t - b.t);
     const m = {};
@@ -149,7 +165,10 @@
     $('distance').value = session.distance;
     const rk = ranks();
     const tb = $('athletes'); tb.innerHTML = '';
+    const filter = session.filter || 'all';
+    $('filter').value = filter;
     cls.students.forEach((s, si) => {
+      if (!matchesFilter(s, filter)) return;
       const t = session.times[si];
       const tr = document.createElement('tr');
       tr.dataset.si = si;
@@ -356,9 +375,18 @@
       assign(si);
     };
     $('btnAll').onclick = () => {
-      const on = Object.values(session.inHeat).some(v => !v);
-      Object.keys(session.inHeat).forEach(k => session.inHeat[k] = on);
+      const cls = classes[session.ci];
+      const vis = cls.students.map((s, si) => si).filter(si => matchesFilter(cls.students[si], session.filter || 'all'));
+      const on = vis.some(si => !session.inHeat[si]);
+      vis.forEach(si => session.inHeat[si] = on);
       saveSession(); renderRace();
+    };
+    $('filter').onchange = e => { session.filter = e.target.value; saveSession(); renderRace(); };
+    $('btnPrint').onclick = () => {
+      const rec = buildRecord();
+      if (!rec.results.length) return toast('لا توجد نتائج للطباعة بعد');
+      $('printArea').innerHTML = printHtml(rec);
+      window.print();
     };
     $('btnClearArr').onclick = () => { session.arrivals = []; session.selected = null; saveSession(); renderArrivals(); };
     $('btnReset').onclick = () => {
