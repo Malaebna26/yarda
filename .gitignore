@@ -3,3 +3,11 @@ www/vendor/
 android/
 *.log
 .DS_Store
+
+# أسرار التوقيع: لا تُرفع أبدا
+*.jks
+*.keystore
+keystore/
+keystore.properties
+android/keystore/
+android/keystore.properties
