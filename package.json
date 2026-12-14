@@ -1,0 +1,24 @@
+{
+  "name": "chronosprint",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ChronoSprint - مؤقت السباق للتربية البدنية (Android via Capacitor)",
+  "scripts": {
+    "test": "node tests/parser.test.js",
+    "prepare:vendor": "node -e \"require('fs').copyFileSync('node_modules/xlsx/dist/xlsx.full.min.js','www/vendor/xlsx.full.min.js')\"",
+    "sync": "npm run prepare:vendor && npx cap sync android",
+    "open": "npx cap open android"
+  },
+  "dependencies": {
+    "@capacitor/core": "^7.0.0",
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/app": "^7.0.0",
+    "@capacitor/filesystem": "^7.0.0",
+    "@capacitor/share": "^7.0.0",
+    "@capacitor-community/speech-recognition": "^7.0.0",
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.0.0"
+  }
+}

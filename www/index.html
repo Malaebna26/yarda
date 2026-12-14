@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="theme-color" content="#0a1f4d" />
+  <meta name="description" content="ChronoSprint - مؤقت السباق للتربية البدنية: استيراد القوائم من Excel، انطلاق صوتي، وكشف الوصول بالكاميرا." />
+  <title>ChronoSprint</title>
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div id="flash" class="flash"></div>
+
+  <!-- الشاشة الرئيسية -->
+  <section id="home" class="screen active">
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo">⏱</div>
+        <div><b>ChronoSprint</b><small>مؤقت السباق للتربية البدنية</small></div>
+      </div>
+    </header>
+
+    <div class="hero">
+      <h1>سباق دقيق.<br>تسجيل بلا عناء.</h1>
+      <p>استورد قوائم الأقسام من ملف Excel الرسمي، ثم ابدأ السباق بالصوت أو الكاميرا.</p>
+      <div class="row">
+        <label class="btn primary big">📂 استيراد ملف Excel
+          <input id="fileInput" type="file" accept=".xlsx,.xls,.csv" hidden />
+        </label>
+        <button id="btnTemplate" class="btn ghost-l">📄 قالب فارغ</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <h2>الأقسام</h2>
+      <div id="classList" class="grid"></div>
+      <div id="noClasses" class="empty">لا توجد أقسام بعد. استورد ملف Excel لتبدأ.</div>
+    </div>
+
+    <div class="section">
+      <h2>سجل السباقات</h2>
+      <div id="history"></div>
+    </div>
+  </section>
+
+  <!-- شاشة السباق -->
+  <section id="race" class="screen">
+    <header class="topbar">
+      <button id="btnBack" class="icon-btn" aria-label="رجوع">→</button>
+      <div class="grow">
+        <b id="raceTitle">—</b>
+        <small id="raceSub"></small>
+      </div>
+      <select id="distance" class="select" aria-label="المسافة">
+        <option value="30">30 م</option><option value="40">40 م</option><option value="50">50 م</option>
+        <option value="60">60 م</option><option value="80">80 م</option><option value="100">100 م</option>
+      </select>
+    </header>
+
+    <div class="race-grid">
+      <div class="panel clock-panel">
+        <div id="clock" class="clock">0.00</div>
+        <div id="raceStatus" class="pill">جاهز</div>
+        <div class="row">
+          <button id="btnGo" class="btn go big">▶ انطلاق</button>
+          <button id="btnStop" class="btn stop big" disabled>⏹ نهاية</button>
+        </div>
+        <div class="row">
+          <button id="btnManual" class="btn ghost-d">🏁 تسجيل وصول</button>
+          <button id="btnVoice" class="btn ghost-d">🎙 تشغيل الصوت</button>
+        </div>
+        <div id="voiceState" class="muted small">الأوامر الصوتية متوقفة</div>
+        <label class="field">اللغة الصوتية
+          <select id="lang" class="select">
+            <option value="fr-FR">فرنسية: Avant · Prêt · Partez</option>
+            <option value="ar-DZ">عربية: على علاماتكم · جاهز · انطلق</option>
+          </select>
+        </label>
+
+        <div class="cam">
+          <video id="video" playsinline muted></video>
+          <div id="lineMark" class="finish-line"></div>
+          <div id="camMsg" class="cam-msg">الكاميرا متوقفة</div>
+        </div>
+        <div class="row between">
+          <button id="btnCam" class="btn ghost-d">📷 تشغيل الكاميرا</button>
+          <span class="muted small">حركة <b id="motion">0</b> / عتبة <b id="thr">—</b></span>
+        </div>
+        <label class="slider">خط النهاية <input id="lineX" type="range" min="5" max="95" /></label>
+        <label class="slider">حساسية الكشف <input id="sens" type="range" min="2" max="12" step="0.5" /></label>
+      </div>
+
+      <div class="panel">
+        <div class="row between">
+          <h2>أزمنة الوصول</h2>
+          <button id="btnClearArr" class="btn small ghost-l">مسح</button>
+        </div>
+        <p id="arrHint" class="muted small">اختر زمنا ثم اضغط اسم التلميذ</p>
+        <div id="arrivals"></div>
+      </div>
+
+      <div class="panel wide">
+        <div class="row between">
+          <h2>التلاميذ <small id="countInfo" class="muted"></small></h2>
+          <div class="row">
+            <button id="btnAll" class="btn small ghost-l">تحديد الكل</button>
+            <button id="btnReset" class="btn small ghost-l">مسح الأزمنة</button>
+            <button id="btnSave" class="btn small ghost-l">💾 حفظ السباق</button>
+            <button id="btnExport" class="btn small primary">📤 تصدير</button>
+          </div>
+        </div>
+        <p class="muted small">✔ = يشارك في الجولة · اضغط على سطر التلميذ لتعيين الزمن المحدد</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr>
+              <th>✔</th><th>#</th><th>اللقب و الاسم</th><th>الجنس</th><th>الميلاد</th>
+              <th>الزمن (ث)</th><th>الترتيب</th><th></th>
+            </tr></thead>
+            <tbody id="athletes"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script src="vendor/xlsx.full.min.js"></script>
+  <script>if (!window.XLSX) document.write('<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"><\/script>');</script>
+  <script src="js/parser.js"></script>
+  <script src="js/camera.js"></script>
+  <script src="js/voice.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

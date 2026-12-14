@@ -1,0 +1,15 @@
+<!-- أضف هذه الأذونات داخل <manifest> في android/app/src/main/AndroidManifest.xml -->
+<uses-permission android:name="android.permission.CAMERA" />
+<uses-permission android:name="android.permission.RECORD_AUDIO" />
+<uses-permission android:name="android.permission.INTERNET" />
+
+<!-- الكاميرا ليست إلزامية لتثبيت التطبيق (الوصول اليدوي متاح دائما) -->
+<uses-feature android:name="android.hardware.camera" android:required="false" />
+<uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+
+<!-- داخل <queries> لتمكين التعرف على الصوت على أندرويد 11+ -->
+<queries>
+  <intent>
+    <action android:name="android.speech.RecognitionService" />
+  </intent>
+</queries>
