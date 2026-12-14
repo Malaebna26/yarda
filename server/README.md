@@ -34,3 +34,10 @@ python3 -m unittest server.tests.test_api -v
 export SYNC_CORS_ORIGINS="https://localhost,capacitor://localhost"
 ```
 أي أصل غير مدرج يُرفض ولا يحصل على ترويسات CORS.
+
+## خلف وكيل عكسي (Nginx وغيره)
+```bash
+export SYNC_TRUST_PROXY=1   # فقط إذا كان الوكيل الوحيد الذي يصل إلى الخادم
+```
+بدون هذا المتغير يُحسب الحد بعنوان الوكيل نفسه. مع تفعيله يُقرأ العنوان الحقيقي من `X-Forwarded-For`.
+**لا تفعّله إذا كان الخادم مكشوفا مباشرة للإنترنت**، لأن العميل يستطيع عندها تزوير هذه الترويسة.

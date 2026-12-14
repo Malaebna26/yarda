@@ -122,5 +122,34 @@ class SecurityTests(_Base):
         self.assertIn("SYNC_API_KEY", r.stderr)
 
 
+class ProxyTests(unittest.TestCase):
+    """يمر الطلب عبر عميل HTTP كامل ليصل إلى طبقة ProxyFix (WSGI)."""
+    CODE = (
+        "import os\n"
+        "from server.app import app\n"
+        "from flask import request\n"
+        "@app.get('/whoami')\n"
+        "def _w():\n"
+        "    return request.remote_addr\n"
+        "c = app.test_client()\n"
+        "r = c.get('/whoami', headers={'X-Forwarded-For': '203.0.113.7', 'X-Api-Key': os.environ['SYNC_API_KEY']}, environ_base={'REMOTE_ADDR': '10.0.0.1'})\n"
+        "print(r.get_data(as_text=True))\n"
+    )
+
+    def _run(self, trust):
+        import subprocess, sys
+        env = {k: v for k, v in os.environ.items() if k != "SYNC_TRUST_PROXY"}
+        if trust:
+            env["SYNC_TRUST_PROXY"] = "1"
+        r = subprocess.run([sys.executable, "-c", self.CODE], env=env, capture_output=True, text=True, cwd=os.getcwd())
+        return r.stdout.strip().splitlines()[-1] if r.stdout.strip() else r.stderr
+
+    def test_trust_proxy_uses_forwarded_client_ip(self):
+        self.assertEqual(self._run(True), "203.0.113.7")
+
+    def test_without_proxy_flag_ignores_forwarded_header(self):
+        self.assertEqual(self._run(False), "10.0.0.1")
+
+
 if __name__ == "__main__":
     unittest.main()

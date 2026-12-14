@@ -30,6 +30,12 @@ if len(_expected_key) < MIN_KEY_LEN:
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = MAX_BODY
+
+# خلف وكيل عكسي (Nginx...): نقرأ عنوان المستخدم الحقيقي من X-Forwarded-For
+# فعّل هذا فقط إذا كان الوكيل الوحيد الذي يصل إلى الخادم، وإلا يمكن تزييف العنوان.
+if os.environ.get("SYNC_TRUST_PROXY") == "1":
+    from werkzeug.middleware.proxy_fix import ProxyFix
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
 app.config["JSON_SORT_KEYS"] = False
 
 _hits = defaultdict(deque)

@@ -4,7 +4,7 @@
   "private": true,
   "description": "ChronoSprint - مؤقت السباق للتربية البدنية (Android via Capacitor)",
   "scripts": {
-    "test": "node tests/parser.test.js && node tests/security.test.js && python3 -m unittest server.tests.test_api",
+    "test": "node tests/parser.test.js && node tests/security.test.js && node tests/vault.test.js && python3 -m unittest server.tests.test_api",
     "prepare:vendor": "node -e \"require('fs').copyFileSync('node_modules/xlsx/dist/xlsx.full.min.js','www/vendor/xlsx.full.min.js')\"",
     "sync": "npm run prepare:vendor && npx cap sync android",
     "open": "npx cap open android"

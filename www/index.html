@@ -11,6 +11,32 @@
 </head>
 <body>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- نافذة داخل التطبيق: بديل آمن لـ alert/confirm/prompt -->
+  <div id="modal" class="modal" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+      <h3 id="mTitle"></h3>
+      <p id="mMsg" class="muted"></p>
+      <input id="mInput" class="select" dir="ltr" autocomplete="off" hidden />
+      <div class="row between">
+        <button id="mCancel" class="btn ghost-l" hidden></button>
+        <button id="mOk" class="btn primary"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- شاشة القفل -->
+  <section id="lock" class="screen lock">
+    <div class="lock-box">
+      <div class="logo big-logo">⏱</div>
+      <h1>ChronoSprint</h1>
+      <p class="muted">أدخل الرمز لفتح التطبيق</p>
+      <input id="pinInput" class="pin" type="password" inputmode="numeric" maxlength="8" autocomplete="off" aria-label="رمز القفل" />
+      <button id="btnUnlock" class="btn primary big">فتح</button>
+      <p id="lockMsg" class="lock-msg" role="alert"></p>
+      <button id="btnForgotPin" class="btn link">نسيت الرمز؟</button>
+    </div>
+  </section>
   <div id="flash" class="flash"></div>
 
   <!-- الشاشة الرئيسية -->
@@ -42,6 +68,15 @@
     <div class="section">
       <h2>سجل السباقات</h2>
       <div id="history"></div>
+    </div>
+
+    <div class="section">
+      <h2>الأمان</h2>
+      <p class="muted small">يشفّر القفل بيانات التلاميذ على الهاتف، ويُقفَل التطبيق تلقائيا عند مغادرته.</p>
+      <div class="row">
+        <button id="btnLockToggle" class="btn small ghost-l">🔒 تفعيل القفل بالرمز</button>
+        <button id="btnLockNow" class="btn small ghost-l" hidden>قفل الآن</button>
+      </div>
     </div>
 
     <div class="section">
@@ -147,6 +182,7 @@
   <div id="printArea" class="print-only"></div>
   <script src="vendor/xlsx.full.min.js"></script>
   <script src="js/security.js"></script>
+  <script src="js/vault.js"></script>
   <script src="js/parser.js"></script>
   <script src="js/camera.js"></script>
   <script src="js/voice.js"></script>

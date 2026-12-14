@@ -128,3 +128,24 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--blue);cursor:poin
   #printArea table{width:100%;border-collapse:collapse}
   #printArea th,#printArea td{border:1px solid #444;padding:6px;font-size:13px;text-align:right}
 }
+
+/* نافذة الحوار */
+.modal{position:fixed;inset:0;background:#0a1f4dcc;display:grid;place-items:center;z-index:50;padding:16px}
+.modal[hidden]{display:none}
+.modal-box{background:#fff;border-radius:18px;padding:20px;width:min(92vw,380px);box-shadow:var(--shadow)}
+.modal-box h3{margin:0 0 6px;font-size:18px;color:var(--navy)}
+.modal-box p{margin:0 0 10px;white-space:pre-line}
+.modal-box input{width:100%;margin:6px 0 12px;font-size:18px}
+.modal-box .row{margin:0}
+[hidden]{display:none !important}
+
+/* شاشة القفل */
+.screen.lock{display:none;min-height:100vh;background:linear-gradient(160deg,var(--navy),#1e3a8a);color:#fff;place-items:center}
+.screen.lock.active{display:grid}
+.lock-box{width:min(88vw,340px);text-align:center;padding:20px}
+.lock-box h1{color:#fff;margin:10px 0 4px}
+.lock-box .muted{color:#cbd5e1}
+.big-logo{margin:0 auto;width:72px;height:72px;font-size:36px;border-radius:22px}
+.pin{width:100%;font-size:26px;letter-spacing:10px;text-align:center;padding:14px;border-radius:16px;border:0;margin:18px 0;direction:ltr}
+.lock-msg{min-height:22px;color:#fecaca;font-weight:700}
+.btn.link{background:none;color:#fde68a;text-decoration:underline;margin-top:6px}

@@ -4,22 +4,44 @@
 
   const $ = id => document.getElementById(id);
   const K = { classes: 'cs.classes.v2', races: 'cs.races.v2', session: 'cs.session.v2', settings: 'cs.settings.v2' };
-  const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch (_) { return d; } };
-  const put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) { toast('مساحة التخزين ممتلئة'); } };
+  const K_SYNCED = 'cs.synced.v1';
+  const DEFAULT_SETTINGS = { distance: 50, lineX: 50, sens: 5, lang: 'fr-FR' };
+  // Store: في الوضع المشفر تُحفظ كل البيانات في الذاكرة وتُكتب مشفرة عند كل تغيير
+  const Store = { key: null, mem: {}, encrypted: false, chain: Promise.resolve() };
+  const load = (k, d) => {
+    if (Store.encrypted) { const v = Store.mem[k]; return v === undefined ? d : v; }
+    try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch (_) { return d; }
+  };
+  const put = (k, v) => {
+    if (Store.encrypted) {
+      if (!Store.key) return;                      // التطبيق مقفل: لا كتابة
+      Store.mem[k] = v; persistVault(); return;
+    }
+    try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) { toast('مساحة التخزين ممتلئة'); }
+  };
+  function persistVault() {
+    const snap = JSON.parse(JSON.stringify(Store.mem)), key = Store.key;
+    Store.chain = Store.chain
+      .then(() => Vault.writeBundle(localStorage, key, snap))
+      .catch(() => toast('تعذر حفظ البيانات المشفرة'));
+  }
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  let classes = load(K.classes, []);
-  let races = load(K.races, []);
-  let settings = Object.assign({ distance: 50, lineX: 50, sens: 5, lang: 'fr-FR' }, load(K.settings, {}));
-  let session = load(K.session, null);       // {ci, distance, times{si:t}, inHeat{si:bool}, arrivals[{id,t}], selected}
+  let classes = [], races = [], settings = { ...DEFAULT_SETTINGS }, session = null;
+  // {ci, distance, times{si:t}, inHeat{si:bool}, arrivals[{id,t}], selected}
+  function loadState() {
+    classes = load(K.classes, []);
+    races = load(K.races, []);
+    settings = Object.assign({ ...DEFAULT_SETTINGS }, load(K.settings, {}));
+    session = load(K.session, null);
+  }
   const arrPhoto = new Map();                 // id وصول -> صورة (ذاكرة فقط)
   const athPhoto = new Map();                 // رقم التلميذ (si) -> صورة (ذاكرة فقط)
   const race = { running: false, start: 0, raf: 0, lastStop: -1e9 };
 
   const saveSession = () => put(K.session, session);
   const saveSettings = () => put(K.settings, settings);
-  const K_SYNCED = 'cs.synced.v1';
 
   /* ---------- المزامنة مع خادم المؤسسة ---------- */
   async function syncPending(manual) {
@@ -46,6 +68,25 @@
     $('syncState').textContent = fail ? '⚠ مزامنة جزئية' : 'آخر مزامنة: ' + new Date().toLocaleTimeString('fr-FR');
     return { ok, fail };
   }
+
+  /* ---------- نوافذ داخل التطبيق (تعمل في WebView أندرويد) ---------- */
+  function dialog({ title = '', message = '', input = false, type = 'text', ok = 'حسنا', cancel = null, placeholder = '' }) {
+    return new Promise(resolve => {
+      $('mTitle').textContent = title; $('mMsg').textContent = message;
+      const field = $('mInput');
+      field.hidden = !input; field.type = type; field.value = ''; field.placeholder = placeholder;
+      $('mCancel').hidden = !cancel; $('mCancel').textContent = cancel || '';
+      $('mOk').textContent = ok;
+      $('modal').hidden = false;
+      if (input) setTimeout(() => field.focus(), 50);
+      const done = v => { $('modal').hidden = true; $('mOk').onclick = null; $('mCancel').onclick = null; resolve(v); };
+      $('mOk').onclick = () => done(input ? field.value : true);
+      $('mCancel').onclick = () => done(input ? null : false);
+    });
+  }
+  const askAlert = (message, title = 'تنبيه') => dialog({ title, message });
+  const askConfirm = (message, title = 'تأكيد') => dialog({ title, message, ok: 'موافق', cancel: 'إلغاء' });
+  const askInput = (message, opts = {}) => dialog({ title: opts.title || 'إدخال', message, input: true, ok: 'حفظ', cancel: 'إلغاء', type: opts.type || 'text', placeholder: opts.placeholder || '' });
 
   /* ---------- أدوات واجهة ---------- */
   function toast(msg, ms = 2600) {
@@ -94,8 +135,8 @@
         <div class="muted">${top}</div>
         <div class="row"><button class="btn small" data-x>📤 تصدير</button><button class="btn small ghost-d" data-d>حذف</button></div>`;
       d.querySelector('[data-x]').onclick = () => exportRecord(r);
-      d.querySelector('[data-d]').onclick = () => {
-        if (!confirm('حذف هذا السباق من السجل؟')) return;
+      d.querySelector('[data-d]').onclick = async () => {
+        if (!(await askConfirm('حذف هذا السباق من السجل؟'))) return;
         races.splice(i, 1); put(K.races, races); renderHome();
       };
       hist.appendChild(d);
@@ -111,7 +152,7 @@
       const r = RosterParser.parse(rows);
       found = found.concat(r.classes); warns = warns.concat(r.warnings);
     });
-    if (!found.length) { alert('لم نجد تلاميذ في الملف.\nتأكد من وجود عمود "اللقب و الاسم" في الجدول.'); return; }
+    if (!found.length) { await askAlert('لم نجد تلاميذ في الملف.\nتأكد من وجود عمود "اللقب و الاسم" في الجدول.'); return; }
     found.forEach(nc => {
       const i = classes.findIndex(c => c.name === nc.name);
       if (i >= 0) classes[i] = nc; else classes.push(nc);
@@ -120,7 +161,7 @@
     session = null; put(K.session, null);
     renderHome();
     toast(`تم استيراد ${found.length} قسم · ${found.reduce((a, c) => a + c.students.length, 0)} تلميذ ✔`, 3500);
-    if (warns.length) setTimeout(() => alert('تنبيهات أثناء الاستيراد:\n' + warns.join('\n')), 400);
+    if (warns.length) askAlert('تنبيهات أثناء الاستيراد:\n' + warns.join('\n'));
   }
 
   function downloadTemplate() {
@@ -326,19 +367,17 @@
       } else {
         XLSX.writeFile(wb, filename);
       }
-    } catch (e) { alert('تعذر حفظ الملف: ' + (e.message || e)); }
+    } catch (e) { await askAlert('تعذر حفظ الملف: ' + (e.message || e)); }
   }
 
   /* ---------- ربط الأحداث ---------- */
   function bind() {
     $('fileInput').onchange = e => {
       const f = e.target.files[0]; e.target.value = '';
-      if (f) importFile(f).catch(err => alert('تعذر قراءة الملف: ' + err.message));
+      if (f) importFile(f).catch(err => askAlert('تعذر قراءة الملف: ' + err.message));
     };
     $('btnTemplate').onclick = downloadTemplate;
     $('btnBack').onclick = leaveRace;
-    $('syncUrl').value = (settings.sync || {}).url || '';
-    $('syncKey').value = (settings.sync || {}).key || '';
     $('btnSaveSync').onclick = () => {
       const url = $('syncUrl').value.trim(), key = $('syncKey').value.trim();
       if (url && !Security.isSafeSyncUrl(url)) return toast('الرابط يجب أن يبدأ بـ https:// (أو localhost للتجربة)', 4000);
@@ -362,11 +401,11 @@
     $('btnVoice').onclick = async () => {
       if (VoiceCommander.isOn()) return VoiceCommander.stop();
       try { await VoiceCommander.start(settings.lang); }
-      catch (e) { alert(e.message); }
+      catch (e) { await askAlert(e.message); }
     };
     $('lang').onchange = async e => {
       settings.lang = e.target.value; saveSettings();
-      if (VoiceCommander.isOn()) { await VoiceCommander.stop(); VoiceCommander.start(settings.lang).catch(err => alert(err.message)); }
+      if (VoiceCommander.isOn()) { await VoiceCommander.stop(); VoiceCommander.start(settings.lang).catch(err => askAlert(err.message)); }
     };
     VoiceCommander.onState = on => {
       $('btnVoice').textContent = on ? '🎙 إيقاف الصوت' : '🎙 تشغيل الصوت';
@@ -390,7 +429,7 @@
       try {
         await FinishCamera.start($('video'));
         $('btnCam').textContent = '📷 إيقاف الكاميرا'; $('camMsg').style.display = 'none';
-      } catch (e) { alert(e.message); }
+      } catch (e) { await askAlert(e.message); }
     };
     FinishCamera.onFinish = (now, photo) => registerArrival(now, photo);
     FinishCamera.onMeter = (m, thr) => { $('motion').textContent = m.toFixed(1); $('thr').textContent = thr.toFixed(1); };
@@ -427,8 +466,8 @@
       window.print();
     };
     $('btnClearArr').onclick = () => { session.arrivals = []; session.selected = null; saveSession(); renderArrivals(); };
-    $('btnReset').onclick = () => {
-      if (!confirm('مسح كل الأزمنة المسجلة لهذا القسم؟')) return;
+    $('btnReset').onclick = async () => {
+      if (!(await askConfirm('مسح كل الأزمنة المسجلة لهذا القسم؟'))) return;
       session.times = {}; athPhoto.clear(); saveSession(); renderRace();
     };
     $('btnSave').onclick = saveRace;
@@ -454,14 +493,96 @@
     });
   }
 
-  function boot() {
+  /* ---------- القفل والتشفير ---------- */
+  function startApp() {
     $('lineX').value = settings.lineX; $('lineMark').style.left = settings.lineX + '%';
     FinishCamera.setLine(settings.lineX);
     $('sens').value = settings.sens; FinishCamera.setSensitivity(settings.sens);
     $('distance').value = settings.distance; $('lang').value = settings.lang;
-    bind();
+    $('syncUrl').value = (settings.sync || {}).url || '';
+    $('syncKey').value = (settings.sync || {}).key || '';
+    refreshLockControls();
     renderHome();
     show('home');
+  }
+  function refreshLockControls() {
+    $('btnLockToggle').textContent = Store.encrypted ? '🔓 إلغاء القفل' : '🔒 تفعيل القفل بالرمز';
+    $('btnLockNow').hidden = !Store.encrypted;
+  }
+  function showLock() {
+    show('lock');
+    $('pinInput').value = ''; $('lockMsg').textContent = '';
+    setTimeout(() => $('pinInput').focus(), 50);
+  }
+  async function unlockApp() {
+    const pin = $('pinInput').value;
+    try {
+      const key = await Vault.unlock(localStorage, pin);
+      Store.mem = await Vault.readBundle(localStorage, key);
+      Store.key = key; Store.encrypted = true;
+      loadState(); startApp();
+    } catch (e) {
+      $('lockMsg').textContent = e.message;
+      $('pinInput').value = ''; $('pinInput').focus();
+    }
+  }
+  function lockApp() {
+    if (!Store.encrypted || !Store.key) return;
+    stopRace(); VoiceCommander.stop(); FinishCamera.stop();
+    Store.key = null; Store.mem = {};
+    classes = []; races = []; session = null; settings = { ...DEFAULT_SETTINGS };
+    arrPhoto.clear(); athPhoto.clear();
+    showLock();
+  }
+  async function toggleLock() {
+    if (Store.encrypted) {
+      if (!(await askConfirm('إلغاء القفل سيحفظ البيانات دون تشفير على الهاتف. متابعة؟'))) return;
+      const plain = Store.mem;
+      await Store.chain;
+      Vault.wipe(localStorage);
+      Store.encrypted = false; Store.key = null; Store.mem = {};
+      Object.keys(plain).forEach(k => localStorage.setItem(k, JSON.stringify(plain[k])));
+      refreshLockControls();
+      toast('تم إلغاء القفل');
+      return;
+    }
+    const pin = await askInput('أدخل رمزا من 6 إلى 8 أرقام لحماية بيانات التلاميذ', { title: 'رمز القفل', type: 'password', placeholder: '••••' });
+    if (pin === null) return;
+    const again = await askInput('أعد إدخال الرمز للتأكيد', { title: 'تأكيد الرمز', type: 'password', placeholder: '••••' });
+    if (again !== pin) return askAlert('الرمزان غير متطابقين');
+    if (!Vault.isValidPin(pin)) return askAlert('الرمز يجب أن يكون من 6 إلى 8 أرقام');
+    const snapshot = {
+      [K.classes]: classes, [K.races]: races, [K.settings]: settings,
+      [K.session]: session, [K_SYNCED]: load(K_SYNCED, []),
+    };
+    Store.key = await Vault.setup(localStorage, pin);
+    Store.mem = snapshot; Store.encrypted = true;
+    Object.keys(snapshot).forEach(k => localStorage.removeItem(k));
+    persistVault(); await Store.chain;
+    refreshLockControls();
+    toast('🔒 تم تفعيل القفل وتشفير البيانات ✔');
+  }
+  async function forgotPin() {
+    if (!(await askConfirm('سيتم حذف كل البيانات المحفوظة على هذا الهاتف نهائيا (الأقسام والسجل والإعدادات). هل أنت متأكد؟', 'نسيت الرمز'))) return;
+    Vault.wipe(localStorage);
+    [K.classes, K.races, K.settings, K.session, K_SYNCED].forEach(k => localStorage.removeItem(k));
+    Store.encrypted = false; Store.key = null; Store.mem = {};
+    loadState(); startApp();
+    toast('تم حذف البيانات. يمكنك البدء من جديد');
+  }
+
+  function boot() {
+    bind();
+    $('btnUnlock').onclick = unlockApp;
+    $('pinInput').onkeydown = e => { if (e.key === 'Enter') unlockApp(); };
+    $('btnForgotPin').onclick = forgotPin;
+    $('btnLockToggle').onclick = toggleLock;
+    $('btnLockNow').onclick = lockApp;
+    // قفل تلقائي عند مغادرة التطبيق (الخلفية، أو قفل الشاشة)
+    document.addEventListener('visibilitychange', () => { if (document.hidden) lockApp(); });
+
+    if (Vault.hasVault(localStorage)) showLock();
+    else { loadState(); startApp(); }
   }
   document.addEventListener('DOMContentLoaded', boot);
 })();
