@@ -1,0 +1,137 @@
+# يبني AAB و APK موقّعين على خوادم GitHub (فيها Android SDK).
+# التشغيل: Actions → Android release → Run workflow
+#
+# الأسرار المطلوبة (Settings → Secrets and variables → Actions):
+#   ANDROID_KEYSTORE_BASE64   ← محتوى ملف .jks مُشفّر base64 (انظر docs/SIGNING.md)
+#   ANDROID_KEYSTORE_PASSWORD
+#   ANDROID_KEY_ALIAS         (مثال: chronosprint)
+#   ANDROID_KEY_PASSWORD
+name: Android release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: "رقم الإصدار الداخلي (يزيد مع كل رفع)"
+        required: true
+        default: "1"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: تثبيت الحزم
+        run: npm install
+
+      - name: نسخ مكتبة Excel المحلية
+        run: npm run prepare:vendor
+
+      - name: اختبارات قبل البناء
+        run: npm test
+
+      - name: إنشاء مشروع أندرويد ومزامنة الويب
+        run: |
+          npx cap add android
+          npx cap sync android
+
+      - name: الأيقونات وشاشة الإطلاق
+        run: |
+          npx @capacitor/assets generate --android \
+            --iconBackgroundColor '#0a1f4d' --iconBackgroundColorDark '#0a1f4d' \
+            --splashBackgroundColor '#0a1f4d' --splashBackgroundColorDark '#0a1f4d'
+
+      - name: تطبيق إعدادات الأمان على AndroidManifest
+        run: |
+          python3 - <<'PY'
+          import re
+          p = 'android/app/src/main/AndroidManifest.xml'
+          s = open(p, encoding='utf8').read()
+          s = re.sub(r'<application\b', '<application android:allowBackup="false" android:usesCleartextTraffic="false"', s, count=1)
+          # الأذونات
+          perms = ('<uses-permission android:name="android.permission.CAMERA" />\n'
+                   '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n')
+          s = s.replace('<application', perms + '    <application', 1)
+          open(p, 'w', encoding='utf8').write(s)
+          PY
+
+      - name: إعداد التوقيع
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KS_B64" ]; then echo "::error::أسرار التوقيع غير مضبوطة"; exit 1; fi
+          mkdir -p android/app/keystore
+          echo "$KS_B64" | base64 -d > android/app/keystore/release.jks
+          cat > android/keystore.properties <<EOF
+          storeFile=app/keystore/release.jks
+          storePassword=$KS_PASS
+          keyAlias=$KS_ALIAS
+          keyPassword=$KEY_PASS
+          EOF
+          echo "KS_FILE=android/app/keystore/release.jks" >> "$GITHUB_ENV"
+
+      - name: ضبط الإصدار وتفعيل التوقيع في Gradle
+        env:
+          VERSION_CODE: ${{ github.event.inputs.version_code }}
+        run: |
+          python3 - <<'PY'
+          import os, re
+          p = 'android/app/build.gradle'
+          s = open(p, encoding='utf8').read()
+          vc = os.environ['VERSION_CODE']
+          s = re.sub(r'versionCode \d+', f'versionCode {vc}', s, count=1)
+          signing = '''
+          def ksProps = new Properties()
+          def ksFile = rootProject.file("keystore.properties")
+          if (ksFile.exists()) { ksProps.load(new FileInputStream(ksFile)) }
+          android {
+              signingConfigs {
+                  release {
+                      storeFile rootProject.file(ksProps['storeFile'])
+                      storePassword ksProps['storePassword']
+                      keyAlias ksProps['keyAlias']
+                      keyPassword ksProps['keyPassword']
+                  }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release
+                  }
+              }
+          }
+          '''
+          s = s + signing
+          open(p, 'w', encoding='utf8').write(s)
+          PY
+
+      - name: بناء AAB و APK
+        working-directory: android
+        run: ./gradlew clean bundleRelease assembleRelease --no-daemon
+
+      - name: رفع الملفات كـ artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: chronosprint-release
+          path: |
+            android/app/build/outputs/bundle/release/app-release.aab
+            android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
